@@ -1,17 +1,17 @@
-df1 <- read.csv("dane/JC-201906-citibike-tripdata.csv", stringsAsFactors = FALSE)
-df2 <- read.csv("dane/JC-201907-citibike-tripdata.csv", stringsAsFactors = FALSE)
-df3 <- read.csv("dane/JC-201908-citibike-tripdata.csv", stringsAsFactors = FALSE)
+df1 <- read.csv("JC-201906-citibike-tripdata.csv", stringsAsFactors = FALSE)
+df2 <- read.csv("JC-201907-citibike-tripdata.csv", stringsAsFactors = FALSE)
+df3 <- read.csv("JC-201908-citibike-tripdata.csv", stringsAsFactors = FALSE)
 
 df <- rbind(df1, df2, df3)
 
-df <- df[df$gender %in% c(1, 2), ]
+
+  df <- df[df$gender %in% c(1, 2), ]
 df$gender_factor <- factor(df$gender, 
                            levels = c(1, 2), 
                            labels = c("Mężczyźni", "Kobiety"))
 
 df$age <- 2019 - df$birth.year
 
-# Usuwam błędne dane (np. ludzi mających > 100 lat - zdarzają się roczniki 1890)
 df <- df[df$age >= 16 & df$age <= 85, ]
 
 df$age_group <- cut(df$age, 
@@ -22,24 +22,17 @@ df$age_group <- cut(df$age,
 df$distance_proxy <- sqrt((df$end.station.latitude - df$start.station.latitude)^2 + 
                             (df$end.station.longitude - df$start.station.longitude)^2)
 
-# Odrzucamy przejazdy "w miejscu" (start i koniec na tej samej stacji), 
-# żeby nie zepsuły średniej prędkości
 df <- df[df$distance_proxy > 0, ]
 
 df$speed_proxy <- df$distance_proxy / df$tripduration
 df$speed_proxy <- df$speed_proxy * 111 * 3600
 
-# Hipoteza: Czy mężczyźni jeżdżą średnio szybciej (wyższa prędkość) i dłuższe trasy niż kobiety,
-# i czy zależy to od grupy wiekowej?
-
-# Średnia prędkość w zależności od płci i grupy wiekowej
 predkosc_agregacja <- aggregate(df$speed_proxy, 
                                 by = list(Plec = df$gender_factor, Wiek = df$age_group), 
                                 FUN = mean)
 colnames(predkosc_agregacja)[3] <- "Srednia_Predkosc_km/h"
 print(predkosc_agregacja)
 
-# Czas trwania przejazdu w zależności od typu użytkownika i płci
 df$tripduration_min <- df$tripduration / 60
 czas_agregacja <- aggregate(df$tripduration_min, 
                             by = list(Typ = df$usertype, Plec = df$gender_factor), 
@@ -49,7 +42,6 @@ czas_agregacja$Mediana_Czasu_Minuty <- round(czas_agregacja$Mediana_Czasu_Minuty
 print(czas_agregacja)
 
 par(mar = c(5, 5.5, 4, 2) + 0.1)
-
 
 boxplot(df$age ~ df$gender_factor, 
         main = "Rozkład wieku użytkowników Citi Bike",
@@ -83,3 +75,96 @@ text(x = bp,
      col = "black")
 
 print(predkosc_agregacja)
+
+
+library(shiny)
+library(leaflet)
+
+trasy_all <- aggregate(df$tripduration,
+                       by = list(
+                         usertype = df$usertype,
+                         start_name = df$start.station.name,
+                         start_lat = df$start.station.latitude,
+                         start_lon = df$start.station.longitude,
+                         end_name = df$end.station.name,
+                         end_lat = df$end.station.latitude,
+                         end_lon = df$end.station.longitude
+                       ),
+                       FUN = length) 
+
+colnames(trasy_all)[8] <- "liczba_przejazdow"
+
+ui <- fluidPage(
+  
+  titlePanel("Ulubione trasy rowerzystów w NYC"),
+  
+  sidebarLayout(
+    
+    sidebarPanel(
+      
+      selectInput(inputId = "wybor_uzytkownika",        
+                  label = "Wybierz, kogo chcesz sprawdzić:",
+                  choices = c("Turyści" = "Customer",       
+                              "Stali bywalcy" = "Subscriber"))
+    ),
+    
+    mainPanel(
+      
+      leafletOutput(outputId = "gotowa_mapa", height = "600px")
+      
+    )
+  )
+)
+
+
+server <- function(input, output) {
+  
+  output$gotowa_mapa <- renderLeaflet({
+    
+    tylko_wybrani <- trasy_all[trasy_all$usertype == input$wybor_uzytkownika, ]
+
+    kolejnosc <- order(tylko_wybrani$liczba_przejazdow, decreasing = TRUE)
+    posortowane <- tylko_wybrani[kolejnosc, ]
+    
+    top_10 <- posortowane[1:10, ]
+    
+    if (input$wybor_uzytkownika == "Customer") {
+      kolor_trasy <- "violet" 
+    } else {
+      kolor_trasy <- "darkcyan" 
+    }
+    
+    moja_mapa <- leaflet()
+    moja_mapa <- addProviderTiles(moja_mapa, providers$CartoDB.Positron)
+    moja_mapa <- setView(moja_mapa, lng = -73.97, lat = 40.76, zoom = 12)
+    
+    for (i in 1:10) {
+      
+      tekst_po_kliknieciu <- paste("Start:", top_10$start_name[i], 
+                                   " | Koniec:", top_10$end_name[i], 
+                                   " | Przejazdy:", top_10$liczba_przejazdow[i])
+      
+      moja_mapa <- addPolylines(map = moja_mapa,
+                                lat = c(top_10$start_lat[i], top_10$end_lat[i]), 
+                                lng = c(top_10$start_lon[i], top_10$end_lon[i]), 
+                                color = kolor_trasy,                            
+                                weight = 4,                                      
+                                popup = tekst_po_kliknieciu)                  
+    }
+    
+    return(moja_mapa)
+    
+  })
+}
+
+
+
+write.csv(predkosc_agregacja, file = "Tabela_Predkosc.csv", row.names = FALSE)
+write.csv(czas_agregacja, file = "Tabela_Czas.csv", row.names = FALSE)
+write.csv(trasy_all, file = "Trasy_Wszystkie.csv", row.names = FALSE)
+tabela_wiek <- data.frame(Grupa_Wiekowa = names(liczba_przejazdow), 
+                          Liczba_Przejazdow_Tys = liczba_przejazdow_tys)
+write.csv(tabela_wiek, file = "Tabela_Wiek_Przejazdy.csv", row.names = FALSE)
+dane_do_boxplota <- as.data.frame(boxplot(df$age ~ df$gender_factor, plot = FALSE)$stats)
+
+shinyApp(ui = ui, server = server)
