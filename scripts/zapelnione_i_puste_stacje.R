@@ -1,12 +1,11 @@
-setwd("C:/Users/48504/Desktop/pdu")
+setwd("C://Users//Krystian//Desktop//pdu")
 
-df1 <- read.csv("202301-citibike-tripdata_1.csv", check.names = FALSE)
-df2 <- read.csv("202304-citibike-tripdata_1.csv", check.names = FALSE)
-df3 <- read.csv("202307-citibike-tripdata_1.csv", check.names = FALSE)
+df1 <- read.csv("JC-202301-citibike-tripdata.csv", check.names = FALSE)
+df2 <- read.csv("JC-202302-citibike-tripdata.csv", check.names = FALSE)
+df3 <- read.csv("JC-202303-citibike-tripdata.csv", check.names = FALSE)
 data <- rbind(df1,df2,df3)
 
 library(dplyr)
-
 
 starty <- data %>%
   group_by(start_station_name) %>%
@@ -47,8 +46,7 @@ barplot(
   xlab = "Liczba rowerów do wywiezienia",
   cex.names = 0.8
 )
-#najwięcej - 8 Ave & W 33 St
-#stacja znajduje się obok Penn Station w okolicy komercyjnej - Nowojorczycy przyjeżdzają na stację rowerem, a z niej odjeżdzają pociągiem na przedmieścia.
+
 par(mar = c(5, 15, 4, 2))
 barplot(
   puste_stacje$deficyt, 
@@ -59,5 +57,6 @@ barplot(
   xlab = "Liczba brakujących rowerów",
   cex.names = 0.8
 )
-#najwięcej - W 43 St & 10 Ave
-#stacja w Hell's Kitchen znajduje się obok wieżowców mieszkalnych - rano mieszkańcy biorą rower i jadą do pracy
+
+write.csv(zapelnione_stacje, "Zapelnione_Stacje_Krystian.csv", row.names = FALSE)
+write.csv(puste_stacje, "Puste_Stacje_Krystian.csv", row.names = FALSE)
