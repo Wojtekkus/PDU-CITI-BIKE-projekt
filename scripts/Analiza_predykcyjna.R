@@ -1,6 +1,6 @@
-df1 <- read.csv("dane/JC-202301-citibike-tripdata.csv", check.names = FALSE)
-df2 <- read.csv("dane/JC-202304-citibike-tripdata.csv", check.names = FALSE)
-df3 <- read.csv("dane/JC-202307-citibike-tripdata.csv", check.names = FALSE)
+df1 <- read.csv("JC-202301-citibike-tripdata.csv", check.names = FALSE)
+df2 <- read.csv("JC-202304-citibike-tripdata.csv", check.names = FALSE)
+df3 <- read.csv("JC-202307-citibike-tripdata.csv", check.names = FALSE)
 
 df_all <- rbind(df1, df2, df3)
 df_all$date <- as.Date(df_all$started_at)
@@ -57,3 +57,22 @@ legend("topleft",
        col = c("darkgray", adjustcolor("red", alpha.f = 0.6)),
        lwd = c(2, 2), 
        bty = "n")
+
+
+nrow(df_all)       # liczba przejazdów
+nrow(df_model)     # liczba dni
+summary(regresja_liniowa)$r.squared
+
+# walidacja krzyżowa: 5 grup dni, każda raz jest zbiorem testowym
+set.seed(1)
+grupa <- sample(rep(1:5, length.out = nrow(df_model)))
+df_model$prognoza_cv <- NA
+for (k in 1:5) {
+  m <- lm(popyt ~ licznik_dni + czy_weekend + temperatura_avg + czy_padalo,
+          data = df_model[grupa != k, ])
+  df_model$prognoza_cv[grupa == k] <- predict(m, df_model[grupa == k, ])
+}
+mean(abs(df_model$popyt - df_model$prognoza_cv))      # średni błąd (MAE)
+mean(abs(df_model$popyt - mean(df_model$popyt)))      # błąd, gdyby zawsze podawać średnią
+mean(df_model$popyt)                                  # średnia liczba przejazdów dziennie
+
